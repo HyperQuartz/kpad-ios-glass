@@ -1,0 +1,6 @@
+id=kpad_ios_glass
+name=KPad iOS Glass
+version=v0.1.0
+versionCode=1
+author=kpad
+description=Hardcoded low-overhead iOS 27 Liquid Glass for Redmi K Pad 2 (Lockscreen, Control Center, Dock)
