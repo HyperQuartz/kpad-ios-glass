@@ -1,6 +1,6 @@
 id=kpad_ios_glass
 name=KPad iOS Glass
-version=v0.1.0
-versionCode=1
-author=kpad
-description=Hardcoded low-overhead iOS 27 Liquid Glass for Redmi K Pad 2 (Lockscreen, Control Center, Dock)
+version=v2.0.0
+versionCode=200
+author=local
+description=HyperOS 4 (Android 16) 低开销原生 iPadOS 26 Liquid Glass 液态玻璃材质模块：HWUI（锁屏/控制中心/通知中心）+ HyOS Vulkan（桌面 Dock/文件夹），零截图管线与 45° 高光边。

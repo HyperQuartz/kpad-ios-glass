@@ -15,6 +15,7 @@ struct GlassHookBackend {
 
 InstallResult installGlassMaterial(GlassHookBackend backend = {}, JavaVM* vm = nullptr,
                                    bool systemUi = false, bool discoverWindows = false);
+bool glassEnabled();
 bool glassDiagnosticsEnabled();
 bool windowBackdropDiscoverySupported();
 void registerWindowBackdrop(std::uint64_t nodeId);

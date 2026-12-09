@@ -70,7 +70,8 @@ public:
         }
         const auto package = appPackage(env_, *args);
         if (!hyperapple::isHwuiTargetPackage(package) ||
-            !isMainProcessName(env_, args->nice_name, package)) {
+            !isMainProcessName(env_, args->nice_name, package) ||
+            !hyperapple::glassEnabled()) {
             api_->setOption(zygisk::DLCLOSE_MODULE_LIBRARY);
             return;
         }
@@ -106,7 +107,7 @@ void onHyosAppSpecialized(const ZnHyosAppSpecializeArgs* args) {
         return;
     }
     const std::string_view package(args->package_name);
-    if (!hyperapple::isHyosTargetPackage(package)) {
+    if (!hyperapple::isHyosTargetPackage(package) || !hyperapple::glassEnabled()) {
         return;
     }
     // Launcher/Dock renders exclusively through libhyper_os_flutter.so (Impeller/Vulkan);

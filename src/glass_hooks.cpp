@@ -149,7 +149,13 @@ std::string_view property(const char* name, char (&buffer)[PROP_VALUE_MAX]) {
 }
 
 std::string_view debugMaterialOverride(char (&value)[PROP_VALUE_MAX]) {
-    return diagnostics ? property("persist.kpadglass.material", value) : std::string_view{};
+    if (!diagnostics) {
+        return {};
+    }
+    if (const auto unified = property("debug.kpad.glass.material", value); !unified.empty()) {
+        return unified;
+    }
+    return property("persist.kpadglass.material", value);
 }
 
 struct DisplayConfiguration {
@@ -1007,9 +1013,22 @@ int installDobbyHook(void* target, void* replacement, void** original) {
 
 } // namespace
 
+bool glassEnabled() {
+    char value[PROP_VALUE_MAX]{};
+    if (property("debug.kpad.glass.en", value) == "0") {
+        return false;
+    }
+    if (property("persist.kpad.glass.en", value) == "0") {
+        return false;
+    }
+    return true;
+}
+
 bool glassDiagnosticsEnabled() {
     char value[PROP_VALUE_MAX]{};
-    return property("persist.kpadglass.debug", value) == "1";
+    return property("debug.kpad.glass.debug", value) == "1" ||
+        property("persist.kpad.glass.debug", value) == "1" ||
+        property("persist.kpadglass.debug", value) == "1";
 }
 
 bool windowBackdropDiscoverySupported() {
