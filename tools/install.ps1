@@ -66,13 +66,13 @@ if ($Verify) {
         Write-Host "SHA256 matches local build."
     }
 
-    $pids1 = (adb shell "pidof com.android.systemui; pidof com.miui.home").Trim()
+    $pids1 = ((adb shell "pidof com.android.systemui; pidof com.miui.home") -join " ").Trim()
     Start-Sleep -Seconds 3
-    $pids2 = (adb shell "pidof com.android.systemui; pidof com.miui.home").Trim()
+    $pids2 = ((adb shell "pidof com.android.systemui; pidof com.miui.home") -join " ").Trim()
     if (-not $pids1 -or $pids1 -ne $pids2) {
         throw "Process stability check failed: '$pids1' -> '$pids2'"
     }
-    Write-Host "Target processes stable: $($pids1 -replace "`r?`n", ", ")"
+    Write-Host "Target processes stable: $pids1"
 
     $crashHits = adb logcat -d -b crash | Select-String -Pattern "systemui|miui\.home|KPadIosGlass|HyperAppleGlass|SIGSEGV|SIGABRT" | Select-Object -Last 10
     $shaderHits = adb logcat -d | Select-String -Pattern "Material shader" | Select-Object -Last 10

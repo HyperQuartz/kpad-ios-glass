@@ -348,7 +348,7 @@ float nativeAtlasLastLevel = 0.0;
 float nativeAtlasMipRow = 0.0;
 vec2 invAtlasTextureSize = vec2(1.0);
 vec2 nativeAtlasRadii = vec2(0.0);
-const vec3 nativeAtlasBlurParameters = vec3(-25.0, 0.45, 0.45);
+const vec3 nativeAtlasBlurParameters = vec3(-25.0, 0.55, 0.55);
 vec4 nativeAtlasLensParameters = vec4(0.0);
 vec3 nativeAtlasFillWeights = vec3(0.0);
 vec4 face = vec4(0.0);
@@ -356,7 +356,7 @@ vec4 faceFill = vec4(0.0);
 float luminanceRollOff = 0.0;
 vec2 positionOnScreen = vec2(0.0);
 
-const float nativeAtlasOuterOpacity = 0.40;
+const float nativeAtlasOuterOpacity = 0.30;
 const float materialOpacity = 1.0;
 const vec4 nativeVibrantRow0 = vec4(1.1201999187, -.1894000024, -.0189999994, 0.0);
 const vec4 nativeVibrantRow1 = vec4(-.0562999994, .9870999455, -.0190999994, 0.0);
@@ -381,7 +381,7 @@ vec4 nativeCompletionTint(vec4 destination, vec3 original, float mask, float cov
 
 vec4 nativeCompletionFaceForAppearance(vec4 sampled, bool targetAlternate, bool sourceAlternate) {
     vec4 baseFace = endpoint_navigationMaterialFaceRaw(sampled);
-    return mix(baseFace, stateTint(baseFace, positionOnScreen), 0.15);
+    return mix(baseFace, stateTint(baseFace, positionOnScreen), 0.08);
 }
 
 void main() {
@@ -403,12 +403,10 @@ void main() {
     float sdfSize = max(glass.uGeoPxSize.z, glass.uShapeEdgePx) + 10.0;
     vec2 sdfPosition = clamp(folded / sdfSize, 0.0, 1.0);
     vec3 surfaceField = shapeField(folded, quadrant, sdfPosition);
-    float strokeHeight = .5333333333333333 * density;
     vec2 localPixel = vec2(length(surfaceDx), length(surfaceDy));
     const float clipAllowance = 1.75;
     float outlineBand = clipAllowance * length(localPixel) + .5 * (localPixel.x + localPixel.y) + 1.5;
     float coverage = 1.0;
-    float key = 0.0;
     vec3 lightField = surfaceField;
     if (surfaceField.x > -density - outlineBand) {
         if (surfaceField.x >= outlineBand) {
@@ -425,36 +423,22 @@ void main() {
             fragColor = vec4(0.0);
             return;
         }
-        float strip = 1.0 - pixelCoverage(distance + strokeHeight, footprint) / coverage;
         vec2 normal = normalize(outline.yz);
-        // Cosines of the Glasmio dark and light key angles in float32.
-        float keyThreshold = dark ? .2588190734386444 : -.2756373584270477;
-        float keyLight = strip * nativeHighlightAngular(normal.x, keyThreshold);
-        float fillLight = strip * nativeHighlightAngular(-normal.x, keyThreshold);
-        key = nativeHighlightBias(keyLight, .5) + nativeHighlightBias(fillLight, .5);
         // Extend the smoothed normal into the direct highlight, then return to
         // the material's original field for the deeper optical shading.
         float edgeMix = 1.0 - smoothstep(.5 * density, density + outlineBand, -distance);
         lightField = mix(surfaceField, vec3(distance, normal), edgeMix);
     }
     float depth = surfaceField.x;
-    float ring = 0.0;
-    if (depth >= -36.0 * density) {
-        float ringDistance = shapeField(surfacePoint - vec2(0.0, 8.0 * density), sdfSize).x;
-        ring = nativeGlassRingCoverage(ringDistance, 1.0, density, 0.0);
-    }
-    float highlightMask = -lightField.x < 8.0 * density + 1.0
-        ? min(nativeCasdfHighlightCoverage(lightField.x, lightField.yz, density, 0.78539816, .85) * 1.15, 1.0)
-        : 0.0;
 
     pointScale = density * captureScale;
-    nativeAtlasRadii = vec2(1.0, 6.0) * pointScale;
-    nativeAtlasLensParameters = vec4(1.0 / (24.0 * pointScale), -56.0 * pointScale,
-                                    1.0 / (22.0 * pointScale), 28.0 * pointScale);
+    nativeAtlasRadii = vec2(3.2, 6.0) * pointScale;
+    nativeAtlasLensParameters = vec4(1.0 / (16.0 * pointScale), -22.0 * pointScale,
+                                    1.0 / (16.0 * pointScale), 14.0 * pointScale);
     nativeAtlasFillWeights = vec3(0.0, 0.0, 0.0);
-    face = dark ? vec4(1.48, 0.06, 1.14, 1.0) : vec4(1.48, 0.09, 1.12, 1.0);
-    faceFill = dark ? vec4(0.0, 0.0, 0.0, 0.14) : vec4(1.0, 1.0, 1.0, 0.14);
-    luminanceRollOff = dark ? 0.32 : 0.14;
+    face = dark ? vec4(1.12, 0.08, 1.14, 1.0) : vec4(1.12, 0.10, 1.12, 1.0);
+    faceFill = dark ? vec4(0.75, 0.76, 0.80, 0.10) : vec4(1.0, 1.0, 1.0, 0.16);
+    luminanceRollOff = dark ? 0.06 : 0.02;
     vec2 atlasTextureSize = vec2(textureSize(mipAtlas, 0));
     invAtlasTextureSize = 1.0 / atlasTextureSize;
     nativeAtlasMipRow = atlasTextureSize.x == glass.mip0Size.x ? 1.0 : 0.0;
@@ -463,22 +447,30 @@ void main() {
     vec2 samplePoint = (positionOnScreen - glass.uResolution) * atlasScale;
     vec4 filtered = nativeAtlasFiltered(samplePoint, vec3(depth * captureScale, surfaceField.yz));
     vec4 original = vec4(0.0);
-    if (coverage != 1.0 || filtered.a != 1.0 || highlightMask > 0.0 || key > .000001) {
+    if (coverage != 1.0 || filtered.a != 1.0) {
         original = nativeAtlasBilinear(samplePoint, 0);
     }
     vec3 backdrop = original.rgb / max(original.a, .000001);
-    vec4 completed = nativeCompletionAppearance(filtered, backdrop, 1.0, key, ring, 0.0,
-                                                highlightMask, false, false);
-    if (lightField.x > -2.5 * density) {
+    vec4 completed = nativeCompletionFaceForAppearance(filtered, false, false);
+    if (lightField.x > -6.5 * density) {
         float rimD = -lightField.x;
-        float rimW = 1.65 * density;
-        float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.75, 0.5, rimD);
-        rimBand = rimBand * rimBand;
-        vec2 rimN = normalize(lightField.yz);
-        float diagSpec = pow(clamp(abs(dot(rimN, vec2(0.70710678, 0.70710678))), 0.0, 1.0), 3.0);
-        float rimAlpha = rimBand * (0.14 + 0.52 * diagSpec);
-        completed = vec4(rimAlpha + completed.rgb * (1.0 - rimAlpha),
-                         rimAlpha + completed.a * (1.0 - rimAlpha));
+        vec2 rimN = lightField.yz / max(length(lightField.yz), .0001);
+        vec3 baseCol = clamp(completed.rgb / max(completed.a, .000001), 0.0, 1.0);
+        vec3 rimColor = mix(vec3(1.0), clamp(baseCol * 1.35 + 0.38, 0.0, 1.0), 0.18);
+        float vertSpec = abs(rimN.y);
+        float diagSpec = pow(clamp(abs(dot(rimN, vec2(0.70710678, 0.70710678))), 0.0, 1.0), 2.8);
+        float bevelT = clamp(1.0 - rimD / (6.0 * density), 0.0, 1.0);
+        float innerGlow = bevelT * bevelT * bevelT * (0.04 + 0.08 * vertSpec + 0.05 * diagSpec);
+        completed = vec4(rimColor * innerGlow + completed.rgb * (1.0 - innerGlow),
+                         innerGlow + completed.a * (1.0 - innerGlow));
+        if (rimD < 2.2 * density) {
+            float rimW = 1.05 * density;
+            float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.6, 0.45, rimD);
+            rimBand = rimBand * rimBand;
+            float rimAlpha = rimBand * (dark ? (0.22 + 0.58 * diagSpec) : (0.24 + 0.60 * diagSpec));
+            completed = vec4(rimColor * rimAlpha + completed.rgb * (1.0 - rimAlpha),
+                             rimAlpha + completed.a * (1.0 - rimAlpha));
+        }
     }
     if (glass.uInnerBottom != 0.0) {
         float bottom = smoothstep(0.0, 1.0, v_texcoord.y);

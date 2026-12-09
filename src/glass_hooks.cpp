@@ -896,7 +896,8 @@ bool drawGlass(void* self, void* canvas, std::uint8_t alpha) {
                             rendered ? "rendered" : "skipped", inputs.dark ? "dark" : "light",
                             static_cast<int>(ownerName.size()), ownerName.empty() ? "" : ownerName.data(),
                             static_cast<int>(containerName.size()), containerName.empty() ? "" : containerName.data(),
-                            inputs.material == DemoMaterial::RegularMedium ? "regular-medium" : "glass-button",
+                            inputs.material == DemoMaterial::LockscreenClock ? "lockscreen-clock"
+                                : (inputs.material == DemoMaterial::RegularMedium ? "regular-medium" : "glass-button"),
                             drawn.width(), drawn.height(),
                             inputs.cornerRadii[0], inputs.density, projected.left, projected.top, projected.right,
                             projected.bottom, demoImageWidth(image), demoImageHeight(image),
@@ -952,7 +953,7 @@ bool renderClockGlass(void* canvas, const DemoRect& source, const DemoRect& dest
     }
     const auto config = displayConfiguration();
     DemoMaterialInputs inputs;
-    inputs.material = clockBackdrop->material;
+    inputs.material = DemoMaterial::LockscreenClock;
     inputs.tintAdjustment = kFixedTintAdjustment;
     shape.color = readMiGlassColor(parameters, GlassPath::Clock);
     inputs.density = config.density;
@@ -967,7 +968,8 @@ bool renderClockGlass(void* canvas, const DemoRect& source, const DemoRect& dest
                             "Materials %s custom material=%s %.1fx%.1f mask=%d alpha=%.3f "
                             "sat=%.3f pow=%.3f tint=[%.3f %.3f %.3f %.3f] tintMix=%.3f",
                             rendered ? "rendered" : "skipped",
-                            inputs.material == DemoMaterial::RegularMedium ? "regular-medium" : "glass-button",
+                            inputs.material == DemoMaterial::LockscreenClock ? "lockscreen-clock"
+                                : (inputs.material == DemoMaterial::RegularMedium ? "regular-medium" : "glass-button"),
                             drawn.width(), drawn.height(), pressMask != nullptr, paintAlpha,
                             shape.color.tone[0], shape.color.tone[2], shape.color.tint[0],
                             shape.color.tint[1], shape.color.tint[2], shape.color.tint[3], shape.color.tintBackdrop[1]);

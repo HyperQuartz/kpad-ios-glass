@@ -14,10 +14,10 @@
 
 namespace hyperapple {
 
-enum class DemoMaterial { GlassButton, RegularMedium };
+enum class DemoMaterial { GlassButton, RegularMedium, LockscreenClock };
 
 inline constexpr float kRegularMediumReferenceExtentDp = 148.0f;
-inline constexpr float kRegularMediumFaceFrost = 0.55f;
+inline constexpr float kRegularMediumFaceFrost = 0.12f;
 
 struct DemoMaterialInputs {
     float width = 0.0f;
@@ -112,38 +112,50 @@ inline DemoMaterialUniforms makeDemoMaterialUniforms(const DemoMaterialInputs& i
     result.pointScale = input.density * input.captureScale;
 
     const float extentDp = demoMaterialExtentDp(input);
+    const bool isClock = input.material == DemoMaterial::LockscreenClock;
     const bool shadePanel = input.material == DemoMaterial::RegularMedium;
     const bool darkGlass = input.dark || shadePanel;
     // Use the demo card's center frost across the face of all Medium controls.
     // The shader still applies its silhouette transition and refraction.
-    const float faceFrost = shadePanel ? kRegularMediumFaceFrost : 0.0f;
-    const float innerHeight = std::min(extentDp * 0.28f, 22.0f);
-    const float innerAmount = std::min(extentDp * 0.55f, 64.0f);
-    const float outerHeight = std::max(16.0f, extentDp * 0.2f);
-    const float outerAmount = demoMaterialOuterAmountDp(extentDp);
+    const float faceFrost = isClock ? 0.12f : (shadePanel ? kRegularMediumFaceFrost : 0.28f);
+    const float innerHeight = isClock ? 16.0f
+        : (shadePanel ? std::min(extentDp * 0.18f, 14.0f) : 11.0f);
+    const float innerAmount = isClock ? 28.0f
+        : (shadePanel ? std::min(extentDp * 0.32f, 28.0f) : 20.0f);
+    const float outerHeight = isClock ? 9.0f
+        : (shadePanel ? std::max(12.0f, extentDp * 0.16f) : 12.0f);
+    const float outerAmount = isClock ? 12.0f
+        : (shadePanel ? std::min(demoMaterialOuterAmountDp(extentDp), 18.0f) : 14.0f);
     const float point = result.pointScale;
-    result.nativeAtlasRadii = shadePanel ? std::array{1.8f * point, 6.0f * point}
-                                         : std::array{0.75f * point, 6.0f * point};
+    result.nativeAtlasRadii = isClock ? std::array{0.55f * point, 4.0f * point}
+        : (shadePanel ? std::array{0.85f * point, 4.0f * point}
+                      : std::array{1.15f * point, 4.0f * point});
     result.nativeAtlasBlurParameters = {-extentDp * 0.5f, faceFrost, faceFrost};
     result.nativeAtlasLensParameters = {
         innerHeight > 0.0f ? 1.0f / (innerHeight * point) : 0.0f, -innerAmount * point,
         1.0f / (outerHeight * point), outerAmount * point,
     };
     result.nativeAtlasFillWeights = {0.0f, 0.0f, 0.0f};
-    result.nativeAtlasOuterOpacity = 0.40f;
+    result.nativeAtlasOuterOpacity = isClock ? 0.35f : 0.32f;
 
     result.materialOpacity = 1.0f;
-    if (shadePanel) {
-        result.face = {1.45f, 0.07f, 1.12f, 1.0f};
-        result.faceFill = input.dark ? std::array{0.30f, 0.30f, 0.30f, 0.12f}
-                                     : std::array{1.0f, 1.0f, 1.0f, 0.12f};
-        result.luminanceRollOff = input.dark ? 0.46f : 0.40f;
+    if (isClock) {
+        result.face = input.dark ? std::array{1.10f, 0.14f, 1.18f, 1.0f}
+                                 : std::array{1.08f, 0.12f, 1.16f, 1.0f};
+        result.faceFill = input.dark ? std::array{0.96f, 0.98f, 1.0f, 0.18f}
+                                     : std::array{0.98f, 0.99f, 1.0f, 0.16f};
+        result.luminanceRollOff = input.dark ? 0.0f : 0.08f;
+    } else if (shadePanel) {
+        result.face = {1.18f, 0.03f, 1.04f, 1.0f};
+        result.faceFill = input.dark ? std::array{0.14f, 0.14f, 0.16f, 0.18f}
+                                     : std::array{0.16f, 0.16f, 0.18f, 0.14f};
+        result.luminanceRollOff = input.dark ? 0.28f : 0.22f;
     } else {
-        result.face = input.dark ? std::array{1.48f, 0.08f, 1.14f, 1.0f}
-                                 : std::array{1.48f, 0.10f, 1.12f, 1.0f};
-        result.faceFill = input.dark ? std::array{0.25f, 0.25f, 0.25f, 0.08f}
-                                     : std::array{1.0f, 1.0f, 1.0f, 0.10f};
-        result.luminanceRollOff = input.dark ? 0.30f : 0.05f;
+        result.face = input.dark ? std::array{1.10f, 0.11f, 1.14f, 1.0f}
+                                 : std::array{1.08f, 0.10f, 1.12f, 1.0f};
+        result.faceFill = input.dark ? std::array{0.92f, 0.95f, 1.0f, 0.14f}
+                                     : std::array{0.98f, 0.99f, 1.0f, 0.16f};
+        result.luminanceRollOff = input.dark ? 0.06f : 0.04f;
     }
     result.nativeVibrantRows = {{
         {1.1201999187f, -0.1894000024f, -0.0189999994f, 0.0f},
@@ -159,14 +171,14 @@ inline DemoMaterialUniforms makeDemoMaterialUniforms(const DemoMaterialInputs& i
     result.nativeOutputDensity = input.density;
     result.nativeTextureOrigin = input.captureOrigin;
     result.nativeClearFraction = 0.0f;
-    result.nativeEdgeAlpha = 1.0f;
+    result.nativeEdgeAlpha = 0.0f;
     const float headroomProgress = std::isfinite(input.displayHeadroom)
         ? (std::clamp(input.displayHeadroom, 1.0f, 1.2f) - 1.0f) / (1.2f - 1.0f) : 0.0f;
     constexpr float darkAngle = 1.3089969389957472f;
     const float regularAngle = darkGlass ? darkAngle
         : 1.8500490071139892f + (1.6755160819145563f - 1.8500490071139892f) * headroomProgress;
-    result.nativeKeyThreshold = std::cos(regularAngle);
-    result.nativeTopHighlight = {1.15f, 0.78539816f};
+    result.nativeKeyThreshold = isClock ? (input.dark ? 1.0f : -1.0f) : std::cos(regularAngle);
+    result.nativeTopHighlight = {0.0f, 0.0f};
     return result;
 }
 
@@ -270,7 +282,7 @@ float4 computeMiGlassTintFactor(float2 samplePoint) {
     tint = mix(tint, miGlassTint.rgb, miGlassTint.a);
     return float4(tint, miGlassTintBackdrop.y * ratio);
 }
-float4 applyMiGlassColor(float4 face) {
+float4 applyMiGlassColor(float4 face, bool isClock) {
     float alpha = face.a;
     if (alpha <= .000001) return face;
     float3 color = miGlassDarker(face.rgb / alpha);
@@ -293,10 +305,15 @@ float4 applyMiGlassColor(float4 face) {
     float hostLuma = miGlassLuma(color);
     float tintChroma = max(max(miGlassTint.r, miGlassTint.g), miGlassTint.b)
                      - min(min(miGlassTint.r, miGlassTint.g), miGlassTint.b);
-    float darkenNeed = smoothstep(-0.02, 0.08, baseLuma - hostLuma);
-    float activeNeed = max(smoothstep(0.06, 0.25, tintChroma * miGlassTint.a),
-                           smoothstep(0.35, 0.70, miGlassTint.a));
-    float hostWeight = max(0.25, max(darkenNeed, activeNeed));
+    float hostWeight;
+    if (isClock) {
+        hostWeight = mix(0.06, 0.70, smoothstep(0.08, 0.35, tintChroma * miGlassTint.a));
+    } else {
+        float darkenNeed = smoothstep(-0.02, 0.08, baseLuma - hostLuma);
+        float activeNeed = max(smoothstep(0.06, 0.25, tintChroma * miGlassTint.a),
+                               smoothstep(0.35, 0.70, miGlassTint.a));
+        hostWeight = max(0.12, max(darkenNeed, activeNeed));
+    }
     return mix(face, float4(color * alpha, alpha), hostWeight);
 }
 float4 finishMiGlassColor(float4 completed, float3 original) {
@@ -328,56 +345,107 @@ float4 nativeCompletionFaceForAppearance(float4 sampled, bool targetAlternate, b
 inline constexpr std::string_view kCompletionBindingsEnd = R"(
     return result;
 }
-float4 nativeCompletionTint(float4 destination, float3 original, float mask, float coverage, bool source, bool alternate) {
-    return destination;
-}
 )";
 
 inline constexpr std::string_view kCompletionShape = R"(
     float2 p = coordinate - nativeOutputOrigin;
-    float3 rawShapeField = float3(0.0);
-    float3 field = float3(0.0);
-    float coverage = 0.0;
-    float ring = 0.0;
-    // Reuse one inlining site for the shape field and offset ring field.
-    for (int i = 0; i < 2; ++i) {
-        float2 query = i == 0 ? p : p - float2(0.0, 8.0 * nativeOutputDensity);
-        float3 sampled = demoMaterialField(query);
-        if (i == 0) {
-            rawShapeField = sampled;
-            field = float3(sampled.x / nativeOutputScale, sampled.yz);
-            coverage = nativeGlassShapeCoverage(field, 1.0);
-            if (coverage <= 0.0) return half4(0.0);
-            if (field.x < -36.0 * nativeOutputDensity || nativeEdgeAlpha <= 0.0) break;
-        } else {
-            ring = nativeGlassRingCoverage(sampled.x / nativeOutputScale, 1.0,
-                nativeOutputDensity, nativeClearFraction) * nativeEdgeAlpha;
-        }
-    }
-
-    // Reflect the exterior key/fill strip across the silhouette. Apply the original
-    // shading inside the surface, then multiply all material effects by its coverage.
-    float key = field.x >= -.5333333333333333 * nativeOutputDensity - 1.0 && nativeEdgeAlpha > 0.0
-        ? nativeGlassStrokeKeyFill(float3(-field.x, field.yz), nativeOutputDensity, 1.0, nativeKeyThreshold) * nativeEdgeAlpha
-        : 0.0;
+    float3 rawShapeField = demoMaterialField(p);
+    float3 field = float3(rawShapeField.x / nativeOutputScale, rawShapeField.yz);
+    float coverage = nativeGlassShapeCoverage(field, 1.0);
+    if (coverage <= 0.0) return half4(0.0);
     float2 samplePoint = nativeTextureOrigin + p * nativeOutputScale;
     float4 filtered = nativeAtlasFiltered(samplePoint, rawShapeField);
-    float tintMask = 0.0;
+)";
+
+inline constexpr std::string_view kCompletionOriginal = R"(
+    float4 originalRaw = float4(0.0);
+    float3 original = float3(0.0);
+    if (coverage != 1.0 || filtered.a != 1.0) {
+        originalRaw = nativeAtlasBilinear(samplePoint, 0);
+        original = nativeAtlasFlush(originalRaw.rgb / max(originalRaw.a, .000001));
+    }
 )";
 
 inline constexpr std::string_view kCompletionCall = R"(
-    float4 completed = nativeCompletionAppearance(filtered, original,
-        1.0, key, ring, tintMask, highlightMask, false, false);
-    if (field.x > -2.5 * nativeOutputDensity && nativeEdgeAlpha > 0.0) {
+    float4 completed = nativeCompletionFaceForAppearance(filtered, false, false);
+    if (field.x > -7.5 * nativeOutputDensity) {
+        bool isDarkGlass = nativeKeyThreshold > 0.0;
         float rimD = -field.x;
-        float rimW = 1.65 * nativeOutputDensity;
-        float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.75, 0.5, rimD);
-        rimBand = rimBand * rimBand;
-        float2 rimN = normalize(field.yz);
-        float diagSpec = pow(clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0), 3.0);
-        float rimAlpha = rimBand * (0.14 + 0.52 * diagSpec) * nativeEdgeAlpha;
-        completed = float4(rimAlpha + completed.rgb * (1.0 - rimAlpha),
-                           rimAlpha + completed.a * (1.0 - rimAlpha));
+        float2 rimN = field.yz / max(length(field.yz), .0001);
+        float3 baseCol = clamp(completed.rgb / max(completed.a, .000001), 0.0, 1.0);
+        float localLuma = materialLum(baseCol);
+        float brightGuard = isDarkGlass ? 0.0 : smoothstep(0.78, 0.96, localLuma);
+        float chroma = max(max(baseCol.r, baseCol.g), baseCol.b) - min(min(baseCol.r, baseCol.g), baseCol.b);
+        float3 tintedRim = clamp(baseCol * 1.40 + 0.36, 0.0, 1.0);
+        float3 rimColor = mix(float3(1.0), tintedRim, smoothstep(0.05, 0.25, chroma) * (isDarkGlass ? 0.58 : 0.30));
+
+        float vertSpec = abs(rimN.y);
+        float diagSpec = pow(clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0), 2.2);
+
+        // Soft Fresnel inner bevel glow (gives pills and circular buttons luminous top/bottom glass crescents)
+        float bevelT = clamp(1.0 - rimD / (7.0 * nativeOutputDensity), 0.0, 1.0);
+        float innerGlow = bevelT * bevelT * bevelT * (0.06 + 0.12 * vertSpec + 0.06 * diagSpec)
+            * (1.0 - 0.55 * brightGuard);
+        completed = float4(rimColor * innerGlow + completed.rgb * (1.0 - innerGlow),
+                           innerGlow + completed.a * (1.0 - innerGlow));
+
+        if (rimD < 2.4 * nativeOutputDensity) {
+            float rimW = 1.05 * nativeOutputDensity;
+            float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.6, 0.45, rimD);
+            float rimSharp = rimBand * rimBand;
+            float rimWeight = 0.28 + 0.24 * vertSpec + 0.34 * diagSpec;
+            float rimAlpha = clamp(rimSharp * rimWeight * (1.0 - 0.22 * brightGuard), 0.0, 0.90);
+            completed = float4(rimColor * rimAlpha + completed.rgb * (1.0 - rimAlpha),
+                               rimAlpha + completed.a * (1.0 - rimAlpha));
+            if (brightGuard > 0.0) {
+                float outerDark = smoothstep(0.85 * nativeOutputDensity, 0.0, rimD)
+                    * smoothstep(-0.4, 0.35, rimD) * brightGuard * 0.14;
+                completed.rgb *= 1.0 - outerDark;
+            }
+        }
+    }
+)";
+
+inline constexpr std::string_view kClockCompletionCall = R"(
+    float4 completed = nativeCompletionFaceForAppearance(filtered, false, false);
+    float rimD = -field.x;
+    float bevelPx = clamp(normalDepth, 6.0 * nativeOutputDensity, 14.0 * nativeOutputDensity);
+    if (rimD > -1.0 && rimD < bevelPx) {
+        bool isDarkClock = nativeKeyThreshold > 0.0;
+        float2 rimN = field.yz / max(length(field.yz), .0001);
+        float3 baseCol = clamp(completed.rgb / max(completed.a, .000001), 0.0, 1.2);
+        float localLuma = materialLum(baseCol);
+        float brightGuard = isDarkClock ? 0.0 : smoothstep(0.78, 0.96, localLuma);
+
+        float u = clamp(rimD / max(bevelPx, 1.0), 0.0, 1.0);
+        float sinT = 1.0 - u;
+        float cosT = sqrt(max(1.0 - sinT * sinT, 0.04));
+        float fresnel = pow(clamp(1.0 - cosT, 0.0, 1.0), 1.85);
+        float vertSpec = abs(rimN.y);
+        float diagSpec = pow(clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0), 2.0);
+
+        // Smooth luminous inner bevel glow (brightest along top/bottom bars and rounded domes)
+        float bevelLight = fresnel * (0.55 + 0.35 * vertSpec + 0.20 * diagSpec);
+        float glowAlpha = clamp(bevelLight * (isDarkClock ? 0.34 : 0.30) * (1.0 - 0.55 * brightGuard), 0.0, 0.45);
+        float3 glowColor = mix(float3(1.0), clamp(baseCol * 1.15 + 0.32, 0.0, 1.0), 0.25);
+        completed = float4(glowColor * glowAlpha + completed.rgb * (1.0 - glowAlpha),
+                           glowAlpha + completed.a * (1.0 - glowAlpha));
+
+        if (rimD < 2.6 * nativeOutputDensity) {
+            float rimW = 1.25 * nativeOutputDensity;
+            float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.6, 0.45, rimD);
+            float rimSharp = rimBand * rimBand;
+            float rimWeight = 0.42 + 0.26 * vertSpec + 0.22 * diagSpec;
+            float rimAlpha = clamp(rimSharp * rimWeight * (1.0 - 0.25 * brightGuard), 0.0, 0.92);
+            float3 rimColor = mix(float3(1.0), clamp(baseCol * 1.10 + 0.35, 0.0, 1.0), 0.18);
+            completed = float4(rimColor * rimAlpha + completed.rgb * (1.0 - rimAlpha),
+                               rimAlpha + completed.a * (1.0 - rimAlpha));
+            if (brightGuard > 0.0) {
+                float outerDark = smoothstep(0.9 * nativeOutputDensity, 0.0, rimD)
+                    * smoothstep(-0.4, 0.35, rimD) * brightGuard * 0.16;
+                completed.rgb *= 1.0 - outerDark;
+            }
+        }
     }
 )";
 
@@ -410,7 +478,6 @@ inline std::string composeCompletion(std::string_view sampling, bool useNormal, 
         kEndpoint.substr(0, kFillUniformsStart),
         kEndpoint.substr(kEndpointBodyStart),
         kNativeGlassEdgeFunctions,
-        kNativeCasdfHighlightMaskFunctions,
         kNativeVibrantColorMatrixFunctions,
         kNativeGlassCompletionShaderPrefixBody,
         normalUniforms,
@@ -419,15 +486,14 @@ inline std::string composeCompletion(std::string_view sampling, bool useNormal, 
         useNormal ? kNormalField : kAnalyticField,
         pressFunctions,
         kCompletionBindings,
-        useHostColor ? "    result = applyMiGlassColor(result);\n" : "",
+        useHostColor ? (useNormal ? "    result = applyMiGlassColor(result, true);\n"
+                                  : "    result = applyMiGlassColor(result, false);\n") : "",
         kCompletionBindingsEnd,
-        kNativeGlassCompletionShaderBodyPrefixWithoutShadow,
+        "half4 main(float2 coordinate) {\n",
         kCompletionShape,
         useHostColor ? kMiGlassBackdrop : std::string_view{},
-        kNativeGlassCompletionAfterTintMaskWithoutShadow,
-        "nativeAtlasBilinear(samplePoint, 0)",
-        kNativeGlassCompletionOriginalSuffixWithoutShadow,
-        kCompletionCall,
+        kCompletionOriginal,
+        useNormal ? kClockCompletionCall : kCompletionCall,
         pressCompletion,
         useHostColor ? "    completed = finishMiGlassColor(completed, original);\n" : "",
         "    completed *= coverage;\n",

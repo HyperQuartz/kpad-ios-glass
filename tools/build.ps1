@@ -140,7 +140,7 @@ Write-Host "Package SHA256: $zipHash"
 
 if ($Install) {
     $installScript = Join-Path $PSScriptRoot "install.ps1"
-    $installArgs = @("-ZipPath", $outZip)
-    if ($Reboot) { $installArgs += "-Reboot" }
+    $installArgs = @{ ZipPath = $outZip }
+    if ($Reboot) { $installArgs["Reboot"] = $true }
     & $installScript @installArgs
 }

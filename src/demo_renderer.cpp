@@ -264,7 +264,7 @@ struct AtlasGeometry {
 AtlasGeometry atlasGeometry(const DemoRect& source, DemoMaterialInputs& inputs) {
     const float scale = inputs.captureScale;
     const float pointScale = scale * inputs.density;
-    const int requestedLod = static_cast<int>(std::ceil(demoMaterialLod(8.0f * pointScale)));
+    const int requestedLod = static_cast<int>(std::ceil(demoMaterialLod(4.0f * pointScale)));
     // Medium's optical blur ranges from the face frost through 0.5 at the
     // rim to 1.0 outside. The fill ray uses the larger 8-point radius.
     // Keep both trilinear neighbours near a CPU/GPU rounding boundary.
@@ -477,7 +477,7 @@ const DemoShaderRef& backdropAtlasShader(const DemoBackdrop& backdrop, const Ima
 
     const float scale = inputs.captureScale;
     const float pointScale = scale * inputs.density;
-    const int requestedLod = static_cast<int>(std::ceil(demoMaterialLod(8.0f * pointScale)));
+    const int requestedLod = static_cast<int>(std::ceil(demoMaterialLod(4.0f * pointScale)));
     const float minimumBlur = inputs.material == DemoMaterial::RegularMedium
         ? std::min(kRegularMediumFaceFrost, 0.5f) : 0.0f;
     const int firstSampledMip = std::max(1, static_cast<int>(std::floor(
@@ -524,7 +524,7 @@ const DemoShaderRef& backdropAtlasShader(const DemoBackdrop& backdrop, const Ima
         const int imgW = demoImageWidth(backdrop.image);
         const int imgH = demoImageHeight(backdrop.image);
         if (imgW > 0 && imgH > 0) {
-            const float sharedGuard = std::ceil(std::max(padding, support + 56.0f * pointScale));
+            const float sharedGuard = std::ceil(std::max(padding, support + 24.0f * pointScale));
             const PixelSize sharedBase{
                 static_cast<int>(std::ceil(static_cast<float>(imgW) * sx + sharedGuard * 2.0f)),
                 static_cast<int>(std::ceil(static_cast<float>(imgH) * sy + sharedGuard * 2.0f)),

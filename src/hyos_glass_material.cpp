@@ -1030,7 +1030,7 @@ void onComposeTextures(HyosSharedRef* result, const HyosSharedRef* primary, cons
         std::ceil(height * scale / pixelAlignment) * pixelAlignment != size.height) {
         return;
     }
-    const float lodInput = 1.6f * 8.0f * density * std::min(size.width / width, size.height / height);
+    const float lodInput = 1.6f * 3.5f * density * std::min(size.width / width, size.height / height);
     if (!std::isfinite(lodInput) || lodInput <= 0) {
         return;
     }

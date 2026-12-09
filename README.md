@@ -11,10 +11,10 @@ Based on [NEORUAA/HyperAppleGlass](https://github.com/NEORUAA/HyperAppleGlass) (
   - **HyOS Impeller/Vulkan (`libhyper_os_flutter.so`)**: `com.miui.home` (Desktop Dock, Floating Dock, folders, widgets) — skips HWUI scanning inside the launcher.
   - All other processes immediately `DLCLOSE_MODULE_LIBRARY` (zero overhead in apps and games).
 - **Zero-screenshot native shader pipeline** ([`src/demo_material_shader.h`](src/demo_material_shader.h), [`src/shaders/hyos_glass.frag`](src/shaders/hyos_glass.frag)):
-  - High-chroma translucent glass (`saturation = 1.45–1.48`, `BlurFill` disabled) with `0.35f` shade backdrop blur scale.
-  - Crisp 45° pure-white specular rim highlight (`1.65dp` width, `falloff = 3.0`) and boosted liquid-lens edge refraction.
+  - **iOS 26 Liquid Glass alignment**: clean restrained chroma (`saturation = 1.08–1.18`), `0.68f` shade backdrop blur scale, luminous 3D Fresnel bevel glow on Lockscreen Clock / Notifications / Buttons, and `0.95–1.25dp` crisp specular rim highlights.
+  - **Low-overhead shader & mipmap budget**: dead completion branches (`ring` / `key` / `highlightMask`) stripped from HWUI SkSL and HyOS SPIR-V; 3-level mipmap pyramids (`4.0f` HWUI / `3.5f` HyOS LOD cap) and tightened `24dp` shared atlas guard band.
   - **Edge-safe backdrop sampling** ([`src/demo_renderer.cpp`](src/demo_renderer.cpp)): uses `kClamp` (`SkTileMode::kClamp`) for the atlas guard band so tiles near screen edges never sample transparent-black borders.
-  - **Readable Control Center**: `RegularMedium` panels use Dark-Clear glass with `luminanceRollOff` (`0.40`/`0.46`) and `applyMiGlassColor` preservation for inactive tile darkening and active toggles/sliders.
+  - **Readable Control Center**: `RegularMedium` panels use clear tinted glass (`faceFrost = 0.12f`) with `luminanceRollOff` (`0.22`/`0.28`) and `applyMiGlassColor` preservation for inactive tile darkening and active toggles/sliders.
 - **Platform & NyaZygisk fixes**:
   - MTK `libhwui.so` `onMakeBackground` owner chain fix (upstream Issue #4) with single-target `yili` profile ([`src/demo_hwui_profiles.inc`](src/demo_hwui_profiles.inc)).
   - `-femulated-tls` and `ThreadSlot` (`pthread_key_t` in [`src/thread_slot.h`](src/thread_slot.h)) to avoid `PT_TLS` / `TLSDESC` / `__cxa_thread_atexit` faults when `soinfo` is hidden under NyaZygisk `/memfd:zygisk-module`.
@@ -22,9 +22,10 @@ Based on [NEORUAA/HyperAppleGlass](https://github.com/NEORUAA/HyperAppleGlass) (
 
 ## Performance (`yili`, `Mali-G1-Ultra MC12`, 120 Hz)
 
-Measured via `dumpsys gfxinfo`:
-- `com.android.systemui`: P50 frame **6 ms**, P90 **11 ms**; GPU P50 **4 ms**, P90 **8 ms**; 1.06% jank.
-- `com.miui.home`: 46.93 MB committed Impeller GPU memory, 0% idle GPU load.
+Measured via `dumpsys gfxinfo` (`com.android.systemui`):
+- Steady-state (6,676 frames): P50 frame **5 ms**, P90 **11 ms**; GPU P50 **3 ms**, P90 **7 ms**; **1.03%** jank.
+- Post-optimization boot check (413 frames): GPU P90 **8 ms**, P99 **9 ms**, 0 shader errors.
+- HyOS SPIR-V (`hyos_glass_modern` / `hyos_glass_legacy`): **5** `OpImageSampleExplicitLod` + **1** `OpImageGather` (~14–16% smaller than initial baseline).
 
 ## Build & Install
 
