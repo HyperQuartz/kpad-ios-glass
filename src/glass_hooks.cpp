@@ -379,6 +379,102 @@ void* liveContainerState(const void* owner) {
     return containerOwner ? read<void*>(containerOwner, kOwnerState) : nullptr;
 }
 
+bool queryJavaKeyguardLocked() {
+    if (!javaVm) {
+        return false;
+    }
+    JNIEnv* env = nullptr;
+    const auto status = javaVm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
+    const bool attach = status == JNI_EDETACHED;
+    if ((attach && javaVm->AttachCurrentThreadAsDaemon(&env, nullptr) != JNI_OK) || !env) {
+        return false;
+    }
+
+    bool locked = false;
+    if (!env->ExceptionCheck() && env->PushLocalFrame(16) == JNI_OK) {
+        struct KeyguardCache {
+            std::mutex mutex;
+            jobject manager = nullptr;
+            jmethodID isLockedMethod = nullptr;
+        };
+        static KeyguardCache cache;
+
+        jobject manager = nullptr;
+        jmethodID isLockedMethod = nullptr;
+        {
+            const std::lock_guard lock(cache.mutex);
+            if (!cache.manager) {
+                const auto activityThreadClass = env->FindClass("android/app/ActivityThread");
+                const auto currentAppMethod = activityThreadClass
+                    ? env->GetStaticMethodID(activityThreadClass, "currentApplication", "()Landroid/app/Application;")
+                    : nullptr;
+                const auto app = currentAppMethod && !env->ExceptionCheck()
+                    ? env->CallStaticObjectMethod(activityThreadClass, currentAppMethod)
+                    : nullptr;
+                const auto contextClass = app && !env->ExceptionCheck()
+                    ? env->FindClass("android/content/Context")
+                    : nullptr;
+                const auto getSystemService = contextClass
+                    ? env->GetMethodID(contextClass, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;")
+                    : nullptr;
+                const auto serviceName = getSystemService ? env->NewStringUTF("keyguard") : nullptr;
+                const auto svc = serviceName && !env->ExceptionCheck()
+                    ? env->CallObjectMethod(app, getSystemService, serviceName)
+                    : nullptr;
+                const auto kmClass = svc && !env->ExceptionCheck()
+                    ? env->FindClass("android/app/KeyguardManager")
+                    : nullptr;
+                const auto method = kmClass
+                    ? env->GetMethodID(kmClass, "isKeyguardLocked", "()Z")
+                    : nullptr;
+                if (svc && method && !env->ExceptionCheck()) {
+                    if (const auto globalMgr = env->NewGlobalRef(svc)) {
+                        cache.manager = globalMgr;
+                        cache.isLockedMethod = method;
+                    }
+                }
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                }
+            }
+            manager = cache.manager;
+            isLockedMethod = cache.isLockedMethod;
+        }
+
+        if (manager && isLockedMethod && !env->ExceptionCheck()) {
+            const jboolean result = env->CallBooleanMethod(manager, isLockedMethod);
+            if (!env->ExceptionCheck()) {
+                locked = result == JNI_TRUE;
+            }
+        }
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+        env->PopLocalFrame(nullptr);
+    }
+    if (attach) {
+        javaVm->DetachCurrentThread();
+    }
+    return locked;
+}
+
+bool isKeyguardLocked() {
+    if (!shadeMaterialsEnabled) {
+        return false;
+    }
+    using Clock = std::chrono::steady_clock;
+    static std::atomic<std::int64_t> nextCheckNs{0};
+    static std::atomic<bool> cachedLocked{false};
+    const auto nowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        Clock::now().time_since_epoch()).count();
+    auto expected = nextCheckNs.load(std::memory_order_acquire);
+    if (nowNs >= expected &&
+        nextCheckNs.compare_exchange_strong(expected, nowNs + 150'000'000LL, std::memory_order_acq_rel)) {
+        cachedLocked.store(queryJavaKeyguardLocked(), std::memory_order_release);
+    }
+    return cachedLocked.load(std::memory_order_acquire);
+}
+
 DemoMaterial selectMaterial(const void* containerOwner, const void* ownerNode = nullptr) {
     if ((!shadeMaterialsEnabled && !discoverWindowBackdrops) || !containerOwner) {
         return DemoMaterial::GlassButton;
@@ -389,10 +485,11 @@ DemoMaterial selectMaterial(const void* containerOwner, const void* ownerNode = 
         if (std::ranges::find(kControlCenterBackdropNodes, containerName) != kControlCenterBackdropNodes.end()) {
             return DemoMaterial::RegularMedium;
         }
+        const bool keyguardLocked = isKeyguardLocked();
         if (std::ranges::find(kNotificationBackdropNodes, containerName) != kNotificationBackdropNodes.end()) {
-            return DemoMaterial::NotificationCard;
+            return keyguardLocked ? DemoMaterial::RegularMedium : DemoMaterial::NotificationCard;
         }
-        if (ownerNode) {
+        if (!keyguardLocked && ownerNode) {
             const auto ownerName = demoHwui.shade.renderNodeName(ownerNode);
             if (ownerName == "NotificationBackgroundView" ||
                 ownerName.find("Notification") != std::string_view::npos) {
@@ -433,7 +530,7 @@ bool setBackgroundBlurRadius(void* node, int radius) {
             if (debugMaterialOverride(value) != "oem") {
                 const bool isNotificationBackdrop =
                     shade && (name == kNotificationContainer || name == kCombinedShadeContainer);
-                const float radiusScale = isNotificationBackdrop
+                const float radiusScale = (isNotificationBackdrop && !isKeyguardLocked())
                     ? kFixedNotificationBackdropRadiusScale
                     : kBackdropRadiusScale;
                 const int adjusted = std::max(1, static_cast<int>(std::lround(radius * radiusScale)));
@@ -930,7 +1027,7 @@ bool drawGlass(void* self, void* canvas, std::uint8_t alpha) {
         __android_log_print(ANDROID_LOG_INFO, kLogTag,
                             "Materials %s background %s owner=%.*s container=%.*s material=%s "
                             "%.1fx%.1f r=%.1f density=%.2f "
-                            "src=[%.1f %.1f %.1f %.1f] img=%dx%d scale=%.3f mask=%d fallback=%d",
+                            "src=[%.1f %.1f %.1f %.1f] img=%dx%d scale=%.3f mask=%d fallback=%d keyguard=%d",
                             rendered ? "rendered" : "skipped", inputs.dark ? "dark" : "light",
                             static_cast<int>(ownerName.size()), ownerName.empty() ? "" : ownerName.data(),
                             static_cast<int>(containerName.size()), containerName.empty() ? "" : containerName.data(),
@@ -938,7 +1035,8 @@ bool drawGlass(void* self, void* canvas, std::uint8_t alpha) {
                             drawn.width(), drawn.height(),
                             inputs.cornerRadii[0], inputs.density, projected.left, projected.top, projected.right,
                             projected.bottom, demoImageWidth(image), demoImageHeight(image),
-                            scale, shape.pressMask != nullptr, !captured);
+                            scale, shape.pressMask != nullptr, !captured,
+                            static_cast<int>(isKeyguardLocked()));
     }
     return rendered;
 }

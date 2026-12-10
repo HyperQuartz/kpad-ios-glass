@@ -38,7 +38,7 @@
   - **着色器与 Mipmap 预算精简**：裁剪 HWUI SkSL 与 HyOS SPIR-V 死分支；3 级 mipmap 金字塔（`4.0f` HWUI / `3.5f` HyOS LOD 上限）与 `24 dp` 共享图集安全保护带。
   - **边缘安全采样**（[`src/demo_renderer.cpp`](src/demo_renderer.cpp)）：使用 `SkTileMode::kClamp` 杜绝屏幕边缘图块采样到透明黑边。
   - **可读控制中心**：`RegularMedium` 面板使用清透磨砂（`faceFrost = 0.12f`）并保留 `applyMiGlassColor`，兼顾未激活磁贴压暗与激活滑块对比度。
-  - **独立通知栏水晶玻璃（`v2.1.0`）**：`NotificationCard` 与控制中心完全隔离，采用独立 `0.22f` 轻景深底幕、晶透散焦（`faceFrost = 0.54f` + 10% 宽模糊）、强化边缘凸透镜折射、黑透水晶镀膜与 45° 锐利镜面亮边，同时保持锁屏大时钟与控制中心观感不受影响。
+  - **独立通知栏水晶玻璃（`v2.1.0`）**：`NotificationCard` 与控制中心完全隔离，采用独立 `0.22f` 轻景深底幕、晶透散焦（`faceFrost = 0.54f` + 10% 宽模糊）、强化边缘凸透镜折射、黑透水晶镀膜与 45° 锐利镜面亮边；通过 `KeyguardManager.isKeyguardLocked()` 区分锁屏与解锁态，锁屏态自动保持原 `RegularMedium` 清透质感，仅在解锁下拉通知栏时启用 `NotificationCard`。
 - **平台与 NyaZygisk 兼容性修复**：
   - 修复联发科 `libhwui.so` `onMakeBackground` owner 链，并收敛为 `yili` 专用画像（[`src/demo_hwui_profiles.inc`](src/demo_hwui_profiles.inc)）。
   - 启用 `-femulated-tls` 与 `ThreadSlot`（`pthread_key_t`），规避 NyaZygisk `/memfd:zygisk-module` 隐藏 `soinfo` 下的 `PT_TLS` / `TLSDESC` 崩溃；支持 16 KiB ELF 页对齐与 ARM64 BTI/PAC。
