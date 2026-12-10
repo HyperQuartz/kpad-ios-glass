@@ -6,7 +6,7 @@
 
 基于 [NEORUAA/HyperAppleGlass](https://github.com/NEORUAA/HyperAppleGlass) 与 [NEORUAA/Glasmio](https://github.com/NEORUAA/Glasmio) 深度定制与精简：零额外截图管线、无 WebUI/SHM/伴生守护进程开销，实现通透清澈的 **45° 镜面高光边**、可读控制中心与桌面 Dock 液态玻璃。
 
-![Version](https://img.shields.io/badge/version-v2.0.0-blue)
+![Version](https://img.shields.io/badge/version-v2.1.0-blue)
 ![Platform](https://img.shields.io/badge/HyperOS-4%20(Android%2016)-orange)
 ![Arch](https://img.shields.io/badge/arch-arm64--v8a-green)
 ![Root](https://img.shields.io/badge/Root-SukiSU%20%2F%20KernelSU%20%2B%20NyaZygisk-lightgrey)
@@ -38,6 +38,7 @@
   - **着色器与 Mipmap 预算精简**：裁剪 HWUI SkSL 与 HyOS SPIR-V 死分支；3 级 mipmap 金字塔（`4.0f` HWUI / `3.5f` HyOS LOD 上限）与 `24 dp` 共享图集安全保护带。
   - **边缘安全采样**（[`src/demo_renderer.cpp`](src/demo_renderer.cpp)）：使用 `SkTileMode::kClamp` 杜绝屏幕边缘图块采样到透明黑边。
   - **可读控制中心**：`RegularMedium` 面板使用清透磨砂（`faceFrost = 0.12f`）并保留 `applyMiGlassColor`，兼顾未激活磁贴压暗与激活滑块对比度。
+  - **独立通知栏水晶玻璃（`v2.1.0`）**：`NotificationCard` 与控制中心完全隔离，采用独立 `0.22f` 轻景深底幕、晶透散焦（`faceFrost = 0.54f` + 10% 宽模糊）、强化边缘凸透镜折射、黑透水晶镀膜与 45° 锐利镜面亮边，同时保持锁屏大时钟与控制中心观感不受影响。
 - **平台与 NyaZygisk 兼容性修复**：
   - 修复联发科 `libhwui.so` `onMakeBackground` owner 链，并收敛为 `yili` 专用画像（[`src/demo_hwui_profiles.inc`](src/demo_hwui_profiles.inc)）。
   - 启用 `-femulated-tls` 与 `ThreadSlot`（`pthread_key_t`），规避 NyaZygisk `/memfd:zygisk-module` 隐藏 `soinfo` 下的 `PT_TLS` / `TLSDESC` 崩溃；支持 16 KiB ELF 页对齐与 ARM64 BTI/PAC。
@@ -52,7 +53,7 @@
 
 ## 📦 安装使用
 
-前往 [Releases (v2.0.0)](https://github.com/HyperQuartz/kpad-ios-glass/releases/tag/v2.0.0) 下载 `kpad-ios-glass-v2.0.0.zip` 与 `install.sh`：
+前往 [Releases (v2.1.0)](https://github.com/HyperQuartz/kpad-ios-glass/releases/tag/v2.1.0) 下载 `kpad-ios-glass-v2.1.0.zip` 与 `install.sh`：
 
 - **方式一：电脑端一键刷入**（需连接 `adb` 且已授权 Root）
   ```bash
@@ -63,9 +64,9 @@
   .\tools\install.ps1 -Reboot -Verify
   ```
 - **方式二：手机端直接刷入**
-  在 SukiSU / KernelSU 管理器中直接安装 `kpad-ios-glass-v2.0.0.zip` 并重启，或命令行执行：
+  在 SukiSU / KernelSU 管理器中直接安装 `kpad-ios-glass-v2.1.0.zip` 并重启，或命令行执行：
   ```sh
-  /data/adb/ksud module install /sdcard/Download/kpad-ios-glass-v2.0.0.zip
+  /data/adb/ksud module install /sdcard/Download/kpad-ios-glass-v2.1.0.zip
   reboot
   ```
 
@@ -90,7 +91,7 @@
 | 模块 | 版本 | 负责范围与联动说明 |
 |---|---|---|
 | [kpad-ipados-grid](https://github.com/HyperQuartz/kpad-ipados-grid) | `v2.0.0` | 横屏 `6×5` 居中收拢、竖屏 `5×6`、Dock 高度/间距/同心圆角、抽屉箭头隐藏、标签 `12 dp / w600` |
-| **[kpad-ios-glass](https://github.com/HyperQuartz/kpad-ios-glass)** | `v2.0.0` | **（当前仓库）** iPadOS 26 Liquid Glass 原生着色器（锁屏/控制中心/通知中心 HWUI + 桌面 Dock/文件夹 HyOS Vulkan） |
+| **[kpad-ios-glass](https://github.com/HyperQuartz/kpad-ios-glass)** | `v2.1.0` | **（当前仓库）** iPadOS 26 Liquid Glass 原生着色器（锁屏/控制中心/通知中心 HWUI + 桌面 Dock/文件夹 HyOS Vulkan） |
 | [kpad-ios-fonts](https://github.com/HyperQuartz/kpad-ios-fonts) | `v2.0.0` | SF Pro Text VF + 苹方 SC 全 7 档字重（为 `grid` 桌面标签与 `statusbar` 时间提供 `Semibold 600` 字体源） |
 | [kpad-ios-statusbar](https://github.com/HyperQuartz/kpad-ios-statusbar) | `v2.0.0` | iOS 圆角胶囊电池 + 115 个同轴 SF Symbols 状态栏图标 + `Semibold 600` 时钟/日期 |
 | [kpad-wallpaper-crop](https://github.com/HyperQuartz/kpad-wallpaper-crop) | `v2.0.0` | 竖屏 `1880×3008` 原生分辨率壁纸、横竖屏独立焦点/缩放与 `12 ms` 旋转零跳变 |
@@ -109,7 +110,7 @@ licenses/            Apache-2.0 及第三方开源声明
 需要 Android NDK（已测试 `30.0.16248370`）、Python 3、CMake >= 3.22 与 Ninja：
 
 ```powershell
-.\tools\build.ps1                # 编译、ELF 安全校验并输出 dist\kpad-ios-glass-v2.0.0.zip
+.\tools\build.ps1                # 编译、ELF 安全校验并输出 dist\kpad-ios-glass-v2.1.0.zip
 .\tools\build.ps1 -Clean -Install -Reboot
 ```
 

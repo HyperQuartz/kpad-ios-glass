@@ -14,10 +14,11 @@
 
 namespace hyperapple {
 
-enum class DemoMaterial { GlassButton, RegularMedium, LockscreenClock };
+enum class DemoMaterial { GlassButton, RegularMedium, NotificationCard, LockscreenClock };
 
 inline constexpr float kRegularMediumReferenceExtentDp = 148.0f;
 inline constexpr float kRegularMediumFaceFrost = 0.12f;
+inline constexpr float kNotificationCardFaceFrost = 0.54f;
 
 struct DemoMaterialInputs {
     float width = 0.0f;
@@ -80,12 +81,13 @@ static_assert(offsetof(DemoMaterialUniforms, nativeOutputOrigin) == 58 * sizeof(
 
 inline float demoMaterialExtentDp(const DemoMaterialInputs& input) {
     // MaterialsDemo's Glass button uses the default Regular recipe at its 50 dp height.
-    return input.material == DemoMaterial::RegularMedium
+    return (input.material == DemoMaterial::RegularMedium || input.material == DemoMaterial::NotificationCard)
         ? std::min(input.width, input.height) / input.density : 50.0f;
 }
 
 inline float demoMaterialCaptureScale(DemoMaterial material) {
-    return material == DemoMaterial::RegularMedium ? 50.0f / kRegularMediumReferenceExtentDp : 0.5f;
+    return (material == DemoMaterial::RegularMedium || material == DemoMaterial::NotificationCard)
+        ? 50.0f / kRegularMediumReferenceExtentDp : 0.5f;
 }
 
 inline float demoMaterialOuterAmountDp(float extentDp) {
@@ -114,29 +116,38 @@ inline DemoMaterialUniforms makeDemoMaterialUniforms(const DemoMaterialInputs& i
     const float extentDp = demoMaterialExtentDp(input);
     const bool isClock = input.material == DemoMaterial::LockscreenClock;
     const bool shadePanel = input.material == DemoMaterial::RegularMedium;
-    const bool darkGlass = input.dark || shadePanel;
+    const bool isNotification = input.material == DemoMaterial::NotificationCard;
+    const bool darkGlass = input.dark || shadePanel || isNotification;
     // Use the demo card's center frost across the face of all Medium controls.
     // The shader still applies its silhouette transition and refraction.
-    const float faceFrost = isClock ? 0.12f : (shadePanel ? kRegularMediumFaceFrost : 0.28f);
+    const float faceFrost = isClock ? 0.12f
+        : (isNotification ? kNotificationCardFaceFrost
+                          : (shadePanel ? kRegularMediumFaceFrost : 0.28f));
     const float innerHeight = isClock ? 16.0f
-        : (shadePanel ? std::min(extentDp * 0.18f, 14.0f) : 11.0f);
+        : (isNotification ? std::min(extentDp * 0.20f, 15.0f)
+                          : (shadePanel ? std::min(extentDp * 0.18f, 14.0f) : 11.0f));
     const float innerAmount = isClock ? 28.0f
-        : (shadePanel ? std::min(extentDp * 0.32f, 28.0f) : 20.0f);
+        : (isNotification ? std::min(extentDp * 0.42f, 36.0f)
+                          : (shadePanel ? std::min(extentDp * 0.32f, 28.0f) : 20.0f));
     const float outerHeight = isClock ? 9.0f
-        : (shadePanel ? std::max(12.0f, extentDp * 0.16f) : 12.0f);
+        : (isNotification ? std::max(10.0f, extentDp * 0.14f)
+                          : (shadePanel ? std::max(12.0f, extentDp * 0.16f) : 12.0f));
     const float outerAmount = isClock ? 12.0f
-        : (shadePanel ? std::min(demoMaterialOuterAmountDp(extentDp), 18.0f) : 14.0f);
+        : (isNotification ? std::min(demoMaterialOuterAmountDp(extentDp), 20.0f)
+                          : (shadePanel ? std::min(demoMaterialOuterAmountDp(extentDp), 18.0f) : 14.0f));
     const float point = result.pointScale;
     result.nativeAtlasRadii = isClock ? std::array{0.55f * point, 4.0f * point}
-        : (shadePanel ? std::array{0.85f * point, 4.0f * point}
-                      : std::array{1.15f * point, 4.0f * point});
+        : (isNotification ? std::array{2.6f * point, 4.0f * point}
+                          : (shadePanel ? std::array{0.85f * point, 4.0f * point}
+                                        : std::array{1.15f * point, 4.0f * point}));
     result.nativeAtlasBlurParameters = {-extentDp * 0.5f, faceFrost, faceFrost};
     result.nativeAtlasLensParameters = {
         innerHeight > 0.0f ? 1.0f / (innerHeight * point) : 0.0f, -innerAmount * point,
         1.0f / (outerHeight * point), outerAmount * point,
     };
-    result.nativeAtlasFillWeights = {0.0f, 0.0f, 0.0f};
-    result.nativeAtlasOuterOpacity = isClock ? 0.35f : 0.32f;
+    result.nativeAtlasFillWeights = isNotification
+        ? std::array{0.0f, 0.0f, 0.10f} : std::array{0.0f, 0.0f, 0.0f};
+    result.nativeAtlasOuterOpacity = isClock ? 0.35f : (isNotification ? 0.38f : 0.32f);
 
     result.materialOpacity = 1.0f;
     if (isClock) {
@@ -145,6 +156,11 @@ inline DemoMaterialUniforms makeDemoMaterialUniforms(const DemoMaterialInputs& i
         result.faceFill = input.dark ? std::array{0.96f, 0.98f, 1.0f, 0.18f}
                                      : std::array{0.98f, 0.99f, 1.0f, 0.16f};
         result.luminanceRollOff = input.dark ? 0.0f : 0.08f;
+    } else if (isNotification) {
+        result.face = {0.88f, 0.01f, 0.80f, 1.0f};
+        result.faceFill = input.dark ? std::array{0.03f, 0.04f, 0.06f, 0.24f}
+                                     : std::array{0.03f, 0.04f, 0.06f, 0.20f};
+        result.luminanceRollOff = input.dark ? 0.30f : 0.28f;
     } else if (shadePanel) {
         result.face = {1.18f, 0.03f, 1.04f, 1.0f};
         result.faceFill = input.dark ? std::array{0.14f, 0.14f, 0.16f, 0.18f}
@@ -171,7 +187,7 @@ inline DemoMaterialUniforms makeDemoMaterialUniforms(const DemoMaterialInputs& i
     result.nativeOutputDensity = input.density;
     result.nativeTextureOrigin = input.captureOrigin;
     result.nativeClearFraction = 0.0f;
-    result.nativeEdgeAlpha = 0.0f;
+    result.nativeEdgeAlpha = isNotification ? 1.0f : 0.0f;
     const float headroomProgress = std::isfinite(input.displayHeadroom)
         ? (std::clamp(input.displayHeadroom, 1.0f, 1.2f) - 1.0f) / (1.2f - 1.0f) : 0.0f;
     constexpr float darkAngle = 1.3089969389957472f;
@@ -308,6 +324,9 @@ float4 applyMiGlassColor(float4 face, bool isClock) {
     float hostWeight;
     if (isClock) {
         hostWeight = mix(0.06, 0.70, smoothstep(0.08, 0.35, tintChroma * miGlassTint.a));
+    } else if (nativeEdgeAlpha > 0.5) {
+        float darkenNeed = smoothstep(-0.02, 0.08, baseLuma - hostLuma);
+        hostWeight = max(0.08, darkenNeed * 0.40);
     } else {
         float darkenNeed = smoothstep(-0.02, 0.08, baseLuma - hostLuma);
         float activeNeed = max(smoothstep(0.06, 0.25, tintChroma * miGlassTint.a),
@@ -370,6 +389,7 @@ inline constexpr std::string_view kCompletionCall = R"(
     float4 completed = nativeCompletionFaceForAppearance(filtered, false, false);
     if (field.x > -7.5 * nativeOutputDensity) {
         bool isDarkGlass = nativeKeyThreshold > 0.0;
+        bool isNotifCard = nativeEdgeAlpha > 0.5;
         float rimD = -field.x;
         float2 rimN = field.yz / max(length(field.yz), .0001);
         float3 baseCol = clamp(completed.rgb / max(completed.a, .000001), 0.0, 1.0);
@@ -377,24 +397,31 @@ inline constexpr std::string_view kCompletionCall = R"(
         float brightGuard = isDarkGlass ? 0.0 : smoothstep(0.78, 0.96, localLuma);
         float chroma = max(max(baseCol.r, baseCol.g), baseCol.b) - min(min(baseCol.r, baseCol.g), baseCol.b);
         float3 tintedRim = clamp(baseCol * 1.40 + 0.36, 0.0, 1.0);
-        float3 rimColor = mix(float3(1.0), tintedRim, smoothstep(0.05, 0.25, chroma) * (isDarkGlass ? 0.58 : 0.30));
+        float rimTintScale = isNotifCard ? 0.18 : (isDarkGlass ? 0.58 : 0.30);
+        float3 rimColor = mix(float3(1.0), tintedRim, smoothstep(0.05, 0.25, chroma) * rimTintScale);
 
         float vertSpec = abs(rimN.y);
         float diagSpec = pow(clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0), 2.2);
 
         // Soft Fresnel inner bevel glow (gives pills and circular buttons luminous top/bottom glass crescents)
-        float bevelT = clamp(1.0 - rimD / (7.0 * nativeOutputDensity), 0.0, 1.0);
-        float innerGlow = bevelT * bevelT * bevelT * (0.06 + 0.12 * vertSpec + 0.06 * diagSpec)
-            * (1.0 - 0.55 * brightGuard);
+        float bevelSpan = isNotifCard ? 3.2 : 7.0;
+        float bevelT = clamp(1.0 - rimD / (bevelSpan * nativeOutputDensity), 0.0, 1.0);
+        float innerGain = isNotifCard
+            ? (0.03 + 0.11 * vertSpec + 0.09 * diagSpec)
+            : (0.06 + 0.12 * vertSpec + 0.06 * diagSpec);
+        float innerGlow = bevelT * bevelT * bevelT * innerGain * (1.0 - 0.55 * brightGuard);
         completed = float4(rimColor * innerGlow + completed.rgb * (1.0 - innerGlow),
                            innerGlow + completed.a * (1.0 - innerGlow));
 
         if (rimD < 2.4 * nativeOutputDensity) {
-            float rimW = 1.05 * nativeOutputDensity;
+            float rimW = (isNotifCard ? 0.85 : 1.05) * nativeOutputDensity;
             float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.6, 0.45, rimD);
             float rimSharp = rimBand * rimBand;
-            float rimWeight = 0.28 + 0.24 * vertSpec + 0.34 * diagSpec;
-            float rimAlpha = clamp(rimSharp * rimWeight * (1.0 - 0.22 * brightGuard), 0.0, 0.90);
+            float rimWeight = isNotifCard
+                ? (0.16 + 0.26 * vertSpec + 0.44 * diagSpec)
+                : (0.28 + 0.24 * vertSpec + 0.34 * diagSpec);
+            float rimMax = isNotifCard ? 0.84 : 0.90;
+            float rimAlpha = clamp(rimSharp * rimWeight * (1.0 - 0.22 * brightGuard), 0.0, rimMax);
             completed = float4(rimColor * rimAlpha + completed.rgb * (1.0 - rimAlpha),
                                rimAlpha + completed.a * (1.0 - rimAlpha));
             if (brightGuard > 0.0) {

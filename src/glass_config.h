@@ -9,6 +9,7 @@ namespace hyperapple {
 inline constexpr float kFixedClarity = 0.0f;
 inline constexpr float kFixedTintAdjustment = (kFixedClarity - 50.0f) / 50.0f; // -1.0f
 inline constexpr float kFixedBackdropRadiusScale = 0.68f;
+inline constexpr float kFixedNotificationBackdropRadiusScale = 0.22f;
 
 inline constexpr bool isHwuiTargetPackage(std::string_view package) {
     return package == "com.android.systemui" || package == "com.miui.aod";

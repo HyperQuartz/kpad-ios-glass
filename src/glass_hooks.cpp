@@ -72,9 +72,11 @@ constexpr std::size_t kOutlineHasPath = 0x30;
 constexpr std::string_view kControlCenterContainer = "ControlCenterContainer";
 constexpr std::string_view kCombinedShadeContainer = "NotificationShadeWindowView";
 constexpr std::string_view kNotificationContainer = "SharedNotificationContainer";
-constexpr std::array<std::string_view, 6> kShadeBackdropNodes{
-    kCombinedShadeContainer, kControlCenterContainer, kNotificationContainer,
-    "ControlCenterWindowViewImpl", "ShadeBackgroundView", "BlurProviderView",
+constexpr std::array<std::string_view, 2> kControlCenterBackdropNodes{
+    kControlCenterContainer, "ControlCenterWindowViewImpl",
+};
+constexpr std::array<std::string_view, 4> kNotificationBackdropNodes{
+    kCombinedShadeContainer, kNotificationContainer, "ShadeBackgroundView", "BlurProviderView",
 };
 constexpr float kBackdropRadiusScale = kFixedBackdropRadiusScale;
 
@@ -377,16 +379,40 @@ void* liveContainerState(const void* owner) {
     return containerOwner ? read<void*>(containerOwner, kOwnerState) : nullptr;
 }
 
-DemoMaterial selectMaterial(const void* containerOwner) {
+DemoMaterial selectMaterial(const void* containerOwner, const void* ownerNode = nullptr) {
     if ((!shadeMaterialsEnabled && !discoverWindowBackdrops) || !containerOwner) {
         return DemoMaterial::GlassButton;
     }
-    const auto* node = read<void*>(containerOwner, kOwnerRenderNode);
-    const bool shade = shadeMaterialsEnabled &&
-        std::ranges::find(kShadeBackdropNodes, demoHwui.shade.renderNodeName(node)) != kShadeBackdropNodes.end();
-    const bool window = !shade && windowBackdrop(windowBackdropId(node)) == WindowBackdrop::Blurred;
+    const auto* containerNode = read<void*>(containerOwner, kOwnerRenderNode);
+    const auto containerName = demoHwui.shade.renderNodeName(containerNode);
+    if (shadeMaterialsEnabled) {
+        if (std::ranges::find(kControlCenterBackdropNodes, containerName) != kControlCenterBackdropNodes.end()) {
+            return DemoMaterial::RegularMedium;
+        }
+        if (std::ranges::find(kNotificationBackdropNodes, containerName) != kNotificationBackdropNodes.end()) {
+            return DemoMaterial::NotificationCard;
+        }
+        if (ownerNode) {
+            const auto ownerName = demoHwui.shade.renderNodeName(ownerNode);
+            if (ownerName == "NotificationBackgroundView" ||
+                ownerName.find("Notification") != std::string_view::npos) {
+                return DemoMaterial::NotificationCard;
+            }
+        }
+    }
+    const bool window = windowBackdrop(windowBackdropId(containerNode)) == WindowBackdrop::Blurred;
     // All optical layers sampling the same page backdrop share one material.
-    return shade || window ? DemoMaterial::RegularMedium : DemoMaterial::GlassButton;
+    return window ? DemoMaterial::RegularMedium : DemoMaterial::GlassButton;
+}
+
+const char* materialLabel(DemoMaterial material) {
+    switch (material) {
+    case DemoMaterial::LockscreenClock: return "lockscreen-clock";
+    case DemoMaterial::NotificationCard: return "notification-card";
+    case DemoMaterial::RegularMedium: return "regular-medium";
+    case DemoMaterial::GlassButton: return "glass-button";
+    }
+    return "glass-button";
 }
 
 bool setBackgroundBlurRadius(void* node, int radius) {
@@ -405,7 +431,12 @@ bool setBackgroundBlurRadius(void* node, int radius) {
         if (shade || window != WindowBackdrop::Unregistered) {
             char value[PROP_VALUE_MAX]{};
             if (debugMaterialOverride(value) != "oem") {
-                const int adjusted = std::max(1, static_cast<int>(std::lround(radius * kBackdropRadiusScale)));
+                const bool isNotificationBackdrop =
+                    shade && (name == kNotificationContainer || name == kCombinedShadeContainer);
+                const float radiusScale = isNotificationBackdrop
+                    ? kFixedNotificationBackdropRadiusScale
+                    : kBackdropRadiusScale;
+                const int adjusted = std::max(1, static_cast<int>(std::lround(radius * radiusScale)));
                 static std::atomic<unsigned> reports;
                 if (diagnostics && (radius >= 120 || reports.fetch_add(1, std::memory_order_relaxed) < 24)) {
                     const auto label = shade ? name : demoHwui.shade.renderNodeName(node);
@@ -870,7 +901,7 @@ bool drawGlass(void* self, void* canvas, std::uint8_t alpha) {
     }
     const auto config = displayConfiguration();
     DemoMaterialInputs inputs;
-    inputs.material = selectMaterial(containerOwner);
+    inputs.material = selectMaterial(containerOwner, node);
     inputs.tintAdjustment = kFixedTintAdjustment;
     shape.color = readMiGlassColor(parameters, GlassPath::Background);
     inputs.density = config.density;
@@ -884,7 +915,8 @@ bool drawGlass(void* self, void* canvas, std::uint8_t alpha) {
             canvas, outline.clipPath, kIntersect, true);
     }
     const bool rendered = renderDemoGlass(canvas, backdrop, drawn, inputs, paintAlpha, shape);
-    if (!rendered && inputs.material == DemoMaterial::RegularMedium) {
+    if (!rendered && (inputs.material == DemoMaterial::RegularMedium ||
+                      inputs.material == DemoMaterial::NotificationCard)) {
         reportMaterialFallback(GlassPath::Background, "Regular Medium draw failed");
     }
     if (outline.clipPath) {
@@ -902,8 +934,7 @@ bool drawGlass(void* self, void* canvas, std::uint8_t alpha) {
                             rendered ? "rendered" : "skipped", inputs.dark ? "dark" : "light",
                             static_cast<int>(ownerName.size()), ownerName.empty() ? "" : ownerName.data(),
                             static_cast<int>(containerName.size()), containerName.empty() ? "" : containerName.data(),
-                            inputs.material == DemoMaterial::LockscreenClock ? "lockscreen-clock"
-                                : (inputs.material == DemoMaterial::RegularMedium ? "regular-medium" : "glass-button"),
+                            materialLabel(inputs.material),
                             drawn.width(), drawn.height(),
                             inputs.cornerRadii[0], inputs.density, projected.left, projected.top, projected.right,
                             projected.bottom, demoImageWidth(image), demoImageHeight(image),
@@ -965,7 +996,8 @@ bool renderClockGlass(void* canvas, const DemoRect& source, const DemoRect& dest
     inputs.density = config.density;
     inputs.dark = config.dark;
     const bool rendered = renderDemoGlass(canvas, backdrop, drawn, inputs, paintAlpha, shape);
-    if (!rendered && inputs.material == DemoMaterial::RegularMedium) {
+    if (!rendered && (inputs.material == DemoMaterial::RegularMedium ||
+                      inputs.material == DemoMaterial::NotificationCard)) {
         reportMaterialFallback(GlassPath::Clock, "Regular Medium draw failed");
     }
     static std::atomic<unsigned> reports;
@@ -974,8 +1006,7 @@ bool renderClockGlass(void* canvas, const DemoRect& source, const DemoRect& dest
                             "Materials %s custom material=%s %.1fx%.1f mask=%d alpha=%.3f "
                             "sat=%.3f pow=%.3f tint=[%.3f %.3f %.3f %.3f] tintMix=%.3f",
                             rendered ? "rendered" : "skipped",
-                            inputs.material == DemoMaterial::LockscreenClock ? "lockscreen-clock"
-                                : (inputs.material == DemoMaterial::RegularMedium ? "regular-medium" : "glass-button"),
+                            materialLabel(inputs.material),
                             drawn.width(), drawn.height(), pressMask != nullptr, paintAlpha,
                             shape.color.tone[0], shape.color.tone[2], shape.color.tint[0],
                             shape.color.tint[1], shape.color.tint[2], shape.color.tint[3], shape.color.tintBackdrop[1]);
