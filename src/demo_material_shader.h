@@ -278,13 +278,13 @@ float3 miGlassDarker(float3 color) {
                  : end < start ? 1.0 - smoothstep(end, start, luma) : step(start, luma);
     return mix(color, float3(.07874, .02848, .09278), miGlassTintFilter.y * weight);
 }
-float4 computeMiGlassTintFactor(float2 samplePoint) {
+float4 computeMiGlassTintFactor(float4 coarseBg) {
     if (miGlassTint.a == 0.0 && miGlassTintBackdrop.x == 1.0 && miGlassTintBackdrop.y == 0.0) {
         return float4(1.0, 1.0, 1.0, 0.0);
     }
     float3 backdrop = float3(1.0);
     if (miGlassTintBackdrop.x != 1.0) {
-        float4 wideBlur = nativeAtlasSample(samplePoint, nativeGlassLod(nativeAtlasRadii.y));
+        float4 wideBlur = coarseBg;
         backdrop = miGlassAdjust(miGlassDarker(wideBlur.rgb / max(wideBlur.a, .000001)),
             miGlassTintBackdrop.z, miGlassTintBackdrop.w);
         backdrop = mix(backdrop, float3(1.0), miGlassTintBackdrop.x);
@@ -352,7 +352,7 @@ float4 finishMiGlassColor(float4 completed, float3 original) {
 )";
 
 inline constexpr std::string_view kMiGlassBackdrop = R"(
-    miGlassTintFactor = computeMiGlassTintFactor(samplePoint);
+    miGlassTintFactor = computeMiGlassTintFactor(coarseBg);
 )";
 
 inline constexpr std::string_view kCompletionBindings = R"(
@@ -374,6 +374,11 @@ inline constexpr std::string_view kCompletionShape = R"(
     if (coverage <= 0.0) return half4(0.0);
     float2 samplePoint = nativeTextureOrigin + p * nativeOutputScale;
     float4 filtered = nativeAtlasFiltered(samplePoint, rawShapeField);
+    float4 coarseBg = nativeAtlasSample(samplePoint, nativeGlassLod(nativeAtlasRadii.y));
+    float3 coarseRgb = clamp(coarseBg.rgb / max(coarseBg.a, 1e-6), 0.0, 1.0);
+    float bgLuma = clamp(dot(coarseRgb, float3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    float brightFactor = smoothstep(0.52, 0.90, bgLuma);
+    float darkFactor = 1.0 - smoothstep(0.06, 0.30, bgLuma);
 )";
 
 inline constexpr std::string_view kCompletionOriginal = R"(
@@ -386,7 +391,15 @@ inline constexpr std::string_view kCompletionOriginal = R"(
 )";
 
 inline constexpr std::string_view kCompletionCall = R"(
+    if (nativeEdgeAlpha <= 0.5 && brightFactor > 0.0) {
+        filtered = mix(filtered, coarseBg, 0.14 * brightFactor);
+    }
     float4 completed = nativeCompletionFaceForAppearance(filtered, false, false);
+    completed.rgb *= mix(1.0, (nativeEdgeAlpha > 0.5) ? 0.94 : 0.88, brightFactor);
+    if (nativeEdgeAlpha <= 0.5 && darkFactor > 0.0) {
+        float dm = (nativeKeyThreshold > 0.0 ? 0.035 : 0.055) * darkFactor;
+        completed.rgb = max(completed.rgb - dm * completed.a, float3(0.0));
+    }
     if (field.x > -7.5 * nativeOutputDensity) {
         bool isDarkGlass = nativeKeyThreshold > 0.0;
         bool isNotifCard = nativeEdgeAlpha > 0.5;
@@ -395,38 +408,43 @@ inline constexpr std::string_view kCompletionCall = R"(
         float3 baseCol = clamp(completed.rgb / max(completed.a, .000001), 0.0, 1.0);
         float localLuma = materialLum(baseCol);
         float brightGuard = isDarkGlass ? 0.0 : smoothstep(0.78, 0.96, localLuma);
+        float adaptiveBright = max(brightGuard, brightFactor * (isDarkGlass ? 0.65 : 1.0));
+        float darkRimBoost = mix(1.0, 1.22, darkFactor);
         float chroma = max(max(baseCol.r, baseCol.g), baseCol.b) - min(min(baseCol.r, baseCol.g), baseCol.b);
         float3 tintedRim = clamp(baseCol * 1.40 + 0.36, 0.0, 1.0);
         float rimTintScale = isNotifCard ? 0.18 : (isDarkGlass ? 0.58 : 0.30);
         float3 rimColor = mix(float3(1.0), tintedRim, smoothstep(0.05, 0.25, chroma) * rimTintScale);
 
         float vertSpec = abs(rimN.y);
-        float diagSpec = pow(clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0), 2.2);
+        float ds = clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0);
+        float diagSpec = ds * ds * sqrt(sqrt(ds));
 
-        // Soft Fresnel inner bevel glow (gives pills and circular buttons luminous top/bottom glass crescents)
-        float bevelSpan = isNotifCard ? 3.2 : 7.0;
+        // Soft Fresnel inner bevel glow (size-adaptive for narrow sliders/buttons vs large cards)
+        float minDimDp = min(nativeOutputSize.x, nativeOutputSize.y) / max(nativeOutputDensity, 1.0);
+        float sizeScale = clamp(minDimDp / 52.0, 0.58, 1.0);
+        float bevelSpan = (isNotifCard ? 3.2 : 7.0) * sizeScale;
         float bevelT = clamp(1.0 - rimD / (bevelSpan * nativeOutputDensity), 0.0, 1.0);
         float innerGain = isNotifCard
             ? (0.03 + 0.11 * vertSpec + 0.09 * diagSpec)
             : (0.06 + 0.12 * vertSpec + 0.06 * diagSpec);
-        float innerGlow = bevelT * bevelT * bevelT * innerGain * (1.0 - 0.55 * brightGuard);
+        float innerGlow = bevelT * bevelT * bevelT * innerGain * (1.0 - 0.55 * adaptiveBright);
         completed = float4(rimColor * innerGlow + completed.rgb * (1.0 - innerGlow),
                            innerGlow + completed.a * (1.0 - innerGlow));
 
         if (rimD < 2.4 * nativeOutputDensity) {
-            float rimW = (isNotifCard ? 0.85 : 1.05) * nativeOutputDensity;
+            float rimW = (isNotifCard ? 0.85 : 1.05) * nativeOutputDensity * mix(0.78, 1.0, sizeScale);
             float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.6, 0.45, rimD);
             float rimSharp = rimBand * rimBand;
             float rimWeight = isNotifCard
                 ? (0.16 + 0.26 * vertSpec + 0.44 * diagSpec)
                 : (0.28 + 0.24 * vertSpec + 0.34 * diagSpec);
             float rimMax = isNotifCard ? 0.84 : 0.90;
-            float rimAlpha = clamp(rimSharp * rimWeight * (1.0 - 0.22 * brightGuard), 0.0, rimMax);
+            float rimAlpha = clamp(rimSharp * rimWeight * darkRimBoost * (1.0 - 0.28 * adaptiveBright), 0.0, rimMax);
             completed = float4(rimColor * rimAlpha + completed.rgb * (1.0 - rimAlpha),
                                rimAlpha + completed.a * (1.0 - rimAlpha));
-            if (brightGuard > 0.0) {
+            if (adaptiveBright > 0.0) {
                 float outerDark = smoothstep(0.85 * nativeOutputDensity, 0.0, rimD)
-                    * smoothstep(-0.4, 0.35, rimD) * brightGuard * 0.14;
+                    * smoothstep(-0.4, 0.35, rimD) * adaptiveBright * 0.16;
                 completed.rgb *= 1.0 - outerDark;
             }
         }
@@ -443,17 +461,20 @@ inline constexpr std::string_view kClockCompletionCall = R"(
         float3 baseCol = clamp(completed.rgb / max(completed.a, .000001), 0.0, 1.2);
         float localLuma = materialLum(baseCol);
         float brightGuard = isDarkClock ? 0.0 : smoothstep(0.78, 0.96, localLuma);
+        float adaptiveBright = max(brightGuard, brightFactor * (isDarkClock ? 0.60 : 1.0));
+        float darkRimBoost = mix(1.0, 1.20, darkFactor);
 
         float u = clamp(rimD / max(bevelPx, 1.0), 0.0, 1.0);
         float sinT = 1.0 - u;
         float cosT = sqrt(max(1.0 - sinT * sinT, 0.04));
         float fresnel = pow(clamp(1.0 - cosT, 0.0, 1.0), 1.85);
         float vertSpec = abs(rimN.y);
-        float diagSpec = pow(clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0), 2.0);
+        float ds = clamp(abs(dot(rimN, float2(0.70710678, 0.70710678))), 0.0, 1.0);
+        float diagSpec = ds * ds;
 
         // Smooth luminous inner bevel glow (brightest along top/bottom bars and rounded domes)
         float bevelLight = fresnel * (0.55 + 0.35 * vertSpec + 0.20 * diagSpec);
-        float glowAlpha = clamp(bevelLight * (isDarkClock ? 0.34 : 0.30) * (1.0 - 0.55 * brightGuard), 0.0, 0.45);
+        float glowAlpha = clamp(bevelLight * (isDarkClock ? 0.34 : 0.30) * (1.0 - 0.55 * adaptiveBright), 0.0, 0.45);
         float3 glowColor = mix(float3(1.0), clamp(baseCol * 1.15 + 0.32, 0.0, 1.0), 0.25);
         completed = float4(glowColor * glowAlpha + completed.rgb * (1.0 - glowAlpha),
                            glowAlpha + completed.a * (1.0 - glowAlpha));
@@ -463,13 +484,13 @@ inline constexpr std::string_view kClockCompletionCall = R"(
             float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.6, 0.45, rimD);
             float rimSharp = rimBand * rimBand;
             float rimWeight = 0.42 + 0.26 * vertSpec + 0.22 * diagSpec;
-            float rimAlpha = clamp(rimSharp * rimWeight * (1.0 - 0.25 * brightGuard), 0.0, 0.92);
+            float rimAlpha = clamp(rimSharp * rimWeight * darkRimBoost * (1.0 - 0.25 * adaptiveBright), 0.0, 0.92);
             float3 rimColor = mix(float3(1.0), clamp(baseCol * 1.10 + 0.35, 0.0, 1.0), 0.18);
             completed = float4(rimColor * rimAlpha + completed.rgb * (1.0 - rimAlpha),
                                rimAlpha + completed.a * (1.0 - rimAlpha));
-            if (brightGuard > 0.0) {
+            if (adaptiveBright > 0.0) {
                 float outerDark = smoothstep(0.9 * nativeOutputDensity, 0.0, rimD)
-                    * smoothstep(-0.4, 0.35, rimD) * brightGuard * 0.16;
+                    * smoothstep(-0.4, 0.35, rimD) * adaptiveBright * 0.16;
                 completed.rgb *= 1.0 - outerDark;
             }
         }
@@ -485,9 +506,20 @@ inline constexpr std::string_view kPressCompletion = R"(
     if (pressStrength > 0.0) {
         float press = float(nativePress.eval(p).a);
         if (press > 0.0) {
+            float pressWeight = press * press * pressStrength;
             float gain = nativeKeyThreshold > 0.0 ? 4.0 : 1.6666666667;
             completed = float4(nativeApplyPressGlow(half4(completed), 0.0,
-                press * press * pressStrength, gain));
+                pressWeight, gain));
+            if (field.x > -7.0 * nativeOutputDensity) {
+                float prD = -field.x;
+                float2 prN = field.yz / max(length(field.yz), .0001);
+                float prDs = clamp(abs(dot(prN, float2(0.70710678, 0.70710678))), 0.0, 1.0);
+                float prSpec = 0.35 + 0.65 * (prDs * prDs);
+                float prBand = smoothstep(2.2 * nativeOutputDensity, 0.0, prD) * smoothstep(-0.6, 0.45, prD);
+                float prAlpha = clamp(prBand * prBand * prSpec * pressWeight * 0.32, 0.0, 0.26);
+                completed = float4(float3(1.0) * prAlpha + completed.rgb * (1.0 - prAlpha),
+                                   prAlpha + completed.a * (1.0 - prAlpha));
+            }
         }
     }
 )";
