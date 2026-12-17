@@ -67,9 +67,15 @@ set_target_properties(hyperappleglass PROPERTIES
 target_include_directories(hyperappleglass PRIVATE "${src_dir}" "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_features(hyperappleglass PRIVATE cxx_std_20)
 target_compile_options(hyperappleglass PRIVATE
+    -O3 -flto=thin -fno-exceptions -fno-rtti
+    -ffunction-sections -fdata-sections
     -Wall -Wextra -Werror -fvisibility=hidden -fvisibility-inlines-hidden
     -mbranch-protection=standard -femulated-tls)
 target_link_options(hyperappleglass PRIVATE
+    -flto=thin
+    -femulated-tls
+    "LINKER:--gc-sections"
+    "LINKER:--icf=safe"
     "LINKER:--exclude-libs,ALL"
     "LINKER:--version-script,${exports}"
     "LINKER:-z,max-page-size=16384")
@@ -79,6 +85,7 @@ install(TARGETS hyperappleglass LIBRARY DESTINATION zygisk)
 install(FILES
     module/module.prop
     module/customize.sh
+    module/post-fs-data.sh
     module/zn_modules.txt
     module/skip_mount
     DESTINATION .)

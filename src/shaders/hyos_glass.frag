@@ -433,14 +433,20 @@ void main() {
     }
     float depth = surfaceField.x;
 
+    float minDimDp = min(extent.x, extent.y) / max(density, 1.0);
+    float maxDimDp = max(extent.x, extent.y) / max(density, 1.0);
+    float compactFactor = 1.0 - smoothstep(72.0, 140.0, maxDimDp);
     pointScale = density * captureScale;
-    nativeAtlasRadii = vec2(3.2, 6.0) * pointScale;
-    nativeAtlasLensParameters = vec4(1.0 / (16.0 * pointScale), -22.0 * pointScale,
-                                    1.0 / (16.0 * pointScale), 14.0 * pointScale);
+    nativeAtlasRadii = vec2(mix(2.35, 1.9, compactFactor), 5.0) * pointScale;
+    float innerLensH = mix(16.0, 14.0, compactFactor);
+    float innerLensA = mix(-26.0, -34.0, compactFactor);
+    float outerLensA = mix(16.0, 20.0, compactFactor);
+    nativeAtlasLensParameters = vec4(1.0 / (innerLensH * pointScale), innerLensA * pointScale,
+                                    1.0 / (14.0 * pointScale), outerLensA * pointScale);
     nativeAtlasFillWeights = vec3(0.0, 0.0, 0.0);
-    face = dark ? vec4(1.12, 0.08, 1.14, 1.0) : vec4(1.12, 0.10, 1.12, 1.0);
-    faceFill = dark ? vec4(0.75, 0.76, 0.80, 0.10) : vec4(1.0, 1.0, 1.0, 0.16);
-    luminanceRollOff = dark ? 0.06 : 0.02;
+    face = dark ? vec4(1.10, 0.05, 1.08, 1.0) : vec4(1.10, 0.06, 1.06, 1.0);
+    faceFill = dark ? vec4(0.82, 0.84, 0.88, 0.06) : vec4(0.96, 0.97, 1.0, 0.07);
+    luminanceRollOff = dark ? 0.05 : 0.02;
     vec2 atlasTextureSize = vec2(textureSize(mipAtlas, 0));
     invAtlasTextureSize = 1.0 / atlasTextureSize;
     nativeAtlasMipRow = atlasTextureSize.x == glass.mip0Size.x ? 1.0 : 0.0;
@@ -453,12 +459,13 @@ void main() {
     float bgLuma = clamp(dot(coarseRgb, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
     float brightFactor = smoothstep(0.52, 0.90, bgLuma);
     float darkFactor = 1.0 - smoothstep(0.06, 0.30, bgLuma);
-    float adaptiveFrost = clamp(0.55 + 0.14 * brightFactor - 0.12 * darkFactor, 0.36, 0.72);
+    float adaptiveFrost = clamp(0.42 + 0.10 * brightFactor - 0.10 * darkFactor, 0.28, 0.56);
     nativeAtlasBlurParameters = vec3(-25.0, adaptiveFrost, adaptiveFrost);
-    face.x *= mix(1.0, 0.92, brightFactor);
-    face.z *= mix(1.0, 0.90, brightFactor);
-    faceFill.a *= mix(1.0, 0.45, darkFactor);
-    luminanceRollOff += 0.10 * brightFactor;
+    face.x *= mix(1.0, 0.94, brightFactor);
+    face.y = face.y * mix(1.0, 0.15, brightFactor) + 0.06 * darkFactor;
+    face.z *= mix(1.0, 0.84, brightFactor);
+    faceFill.a *= mix(1.0, 0.25, brightFactor) * mix(1.0, 0.55, darkFactor);
+    luminanceRollOff += 0.12 * brightFactor;
     vec4 filtered = nativeAtlasFiltered(samplePoint, vec3(depth * captureScale, surfaceField.yz));
     vec4 original = vec4(0.0);
     if (coverage != 1.0 || filtered.a != 1.0) {
@@ -472,27 +479,30 @@ void main() {
         vec3 baseCol = clamp(completed.rgb / max(completed.a, .000001), 0.0, 1.0);
         vec3 rimColor = mix(vec3(1.0), clamp(baseCol * 1.35 + 0.38, 0.0, 1.0), 0.18);
         float vertSpec = abs(rimN.y);
+        float vertSharp = vertSpec * vertSpec;
+        float sideSpec = 1.0 - vertSpec;
         float ds = clamp(abs(dot(rimN, vec2(0.70710678, 0.70710678))), 0.0, 1.0);
         float diagSpec = ds * ds * sqrt(ds * sqrt(ds));
-        float minDimDp = min(extent.x, extent.y) / max(density, 1.0);
         float sizeScale = clamp(minDimDp / 64.0, 0.60, 1.0);
         float hitBoost = (glass.uHit != 0u) ? 1.28 : 1.0;
-        float rimBoost = mix(1.0, 1.24, darkFactor) * (1.0 - 0.30 * brightFactor) * hitBoost;
+        float rimBoost = mix(1.0, 1.24, darkFactor) * (1.0 - 0.22 * brightFactor) * hitBoost;
         float bevelT = clamp(1.0 - rimD / (6.0 * density * sizeScale), 0.0, 1.0);
-        float innerGlow = bevelT * bevelT * bevelT * (0.04 + 0.08 * vertSpec + 0.05 * diagSpec) * (1.0 - 0.45 * brightFactor) * hitBoost;
+        float innerGlow = bevelT * bevelT * bevelT * (0.02 + 0.18 * vertSharp + 0.03 * diagSpec) * (1.0 - 0.45 * brightFactor) * hitBoost;
         completed = vec4(rimColor * innerGlow + completed.rgb * (1.0 - innerGlow),
                          innerGlow + completed.a * (1.0 - innerGlow));
         if (rimD < 2.2 * density) {
-            float rimW = 1.05 * density * mix(0.78, 1.0, sizeScale);
+            float outerBand = smoothstep(0.95 * density, 0.0, rimD) * smoothstep(-0.4, 0.35, rimD);
+            float sideDark = outerBand * (0.10 + 0.24 * sideSpec * sideSpec + 0.14 * brightFactor);
+            completed.rgb *= 1.0 - clamp(sideDark, 0.0, 0.40);
+
+            float rimW = 1.15 * density * mix(0.80, 1.0, sizeScale);
             float rimBand = smoothstep(rimW, 0.0, rimD) * smoothstep(-0.6, 0.45, rimD);
             rimBand = rimBand * rimBand;
-            float rimAlpha = clamp(rimBand * (dark ? (0.22 + 0.58 * diagSpec) : (0.24 + 0.60 * diagSpec)) * rimBoost, 0.0, 0.94);
+            float rimWeight = dark ? (0.06 + 0.72 * vertSharp + 0.16 * diagSpec)
+                                   : (0.06 + 0.74 * vertSharp + 0.16 * diagSpec);
+            float rimAlpha = clamp(rimBand * rimWeight * rimBoost, 0.0, 0.92);
             completed = vec4(rimColor * rimAlpha + completed.rgb * (1.0 - rimAlpha),
                              rimAlpha + completed.a * (1.0 - rimAlpha));
-            if (brightFactor > 0.0) {
-                float outerDark = smoothstep(0.9 * density, 0.0, rimD) * smoothstep(-0.4, 0.35, rimD) * brightFactor * 0.16;
-                completed.rgb *= 1.0 - outerDark;
-            }
         }
     }
     if (glass.uInnerBottom != 0.0) {

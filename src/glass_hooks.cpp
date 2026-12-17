@@ -1144,6 +1144,10 @@ int installDobbyHook(void* target, void* replacement, void** original) {
 
 bool glassEnabled() {
     char value[PROP_VALUE_MAX]{};
+    if (property("debug.kpad.suite.en", value) == "0" ||
+        property("persist.kpad.suite.en", value) == "0") {
+        return false;
+    }
     if (property("debug.kpad.glass.en", value) == "0") {
         return false;
     }

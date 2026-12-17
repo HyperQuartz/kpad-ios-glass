@@ -1,6 +1,6 @@
 id=kpad_ios_glass
 name=KPad iOS Glass
-version=v2.4.0
-versionCode=20400
+version=v2.6.1
+versionCode=20601
 author=local
-description=HyperOS 4 (Android 16) 低开销原生 iPadOS 26 Liquid Glass 液态玻璃材质模块：HWUI（锁屏/控制中心/通知中心）+ HyOS Vulkan（桌面 Dock/文件夹），零截图管线与 45° 高光边。
+description=HyperOS 4 (Android 16) 低开销原生 iPadOS 26 Liquid Glass 液态玻璃模块：上下主导镜面高光 + 侧壁暗折射轮廓、高透桌面 Dock/文件夹（自适应亮压暗/暗提亮）、14% 轻景深控制中心、水晶通透未激活磁贴与饱满上下镜面弧、独立水晶通知栏。
